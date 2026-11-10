@@ -72,10 +72,11 @@ public class BookingService : IBookingService
             ct);
 
     public async Task<List<PrepaymentTypeDto>> GetPrepaymentTypesAsync() =>
-    await _db.PrepaymentTypes.AsNoTracking()
-        .OrderBy(p => p.Id)
-        .Select(p => new PrepaymentTypeDto { Id = p.Id, Name = p.Name })
-        .ToListAsync();
+      await _db.PrepaymentTypes.AsNoTracking()
+          .Where(p => p.Active == true)
+          .OrderBy(p => p.Id)
+          .Select(p => new PrepaymentTypeDto { Id = p.Id, Name = p.Name })
+          .ToListAsync();
 
     public async Task<BookingEventDto> CreateAsync(BookingUpsertRequest request, CancellationToken ct = default)
     {
@@ -375,7 +376,6 @@ public class BookingService : IBookingService
         var result = new AvailabilityDto();
         if (to <= from) return result;
 
-        // зоны, которые разрешают пересечение (общий стол) — не считаем занятыми
         var allowOverlapIds = await _db.Zones.AsNoTracking()
             .Where(z => z.AllowOverlap == true)
             .Select(z => z.IdZone)
@@ -384,7 +384,7 @@ public class BookingService : IBookingService
         var q = _db.ZoneReservations.AsNoTracking()
             .Where(r => r.DateFrom < to && r.DateTo > from)
             .Where(r => !_db.ResExtras.Any(e => e.ReservationId == r.Id && e.IsCancelled))
-            .Where(r => !allowOverlapIds.Contains(r.ZoneId));          // ← ДОБАВЛЕНО
+            .Where(r => !allowOverlapIds.Contains(r.ZoneId));        
 
         if (excludeId.HasValue) q = q.Where(r => r.Id != excludeId.Value);
 

@@ -18,16 +18,39 @@
         try {
             var mo = new MutationObserver(hideBanners);
             mo.observe(document.body, { childList: true });
-        } catch (e) { /* нет body/observer — не критично */ }
+        } catch (e) { }
     }
     if (document.body) start();
     else document.addEventListener('DOMContentLoaded', start);
-    window.bkHideTrialBanner = hideBanners; // ручной вызов из Blazor при желании
+    window.bkHideTrialBanner = hideBanners; 
 })();
 
 window.bkGetElementWidth = function (selector) {
     const el = document.querySelector(selector);
     return el ? Math.floor(el.getBoundingClientRect().width) : 0;
+};
+
+window.bkClipboard = window.bkClipboard || {
+    copy: async function (text) {
+        try {
+            if (navigator.clipboard && window.isSecureContext) {
+                await navigator.clipboard.writeText(text);
+                return true;
+            }
+        } catch (e) { }
+        try {
+            const ta = document.createElement('textarea');
+            ta.value = text;
+            ta.style.position = 'fixed';
+            ta.style.opacity = '0';
+            document.body.appendChild(ta);
+            ta.focus();
+            ta.select();
+            const ok = document.execCommand('copy');
+            document.body.removeChild(ta);
+            return ok;
+        } catch (e) { return false; }
+    }
 };
 
 window.bkObserveResize = function (selector, dotNetRef) {

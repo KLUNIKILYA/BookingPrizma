@@ -23,6 +23,15 @@
                             </svg>
                         }
                     </button>
+
+                    <button type="button" class="bk-modal__icon" @onclick="CopySummaryAsync"
+                            title="Скопировать сводку (ФИО, телефон, гости, время, дата, предоплата)">
+                        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
+                            <rect x="5.5" y="5.5" width="8" height="8" rx="1" />
+                            <path d="M10.5 3.5h-6a1 1 0 0 0-1 1v6" />
+                        </svg>
+                    </button>
+
                     <button type="button" class="bk-modal__close" @onclick="Cancel">✕</button>
                 </div>
             </div>
@@ -160,7 +169,7 @@
                         }
                     </div>
 
-                    <div class="bk-form-row">
+                    @* <div class="bk-form-row">
                         <label>Официант</label>
                         <select @bind="_waiterId">
                             <option value="0">— не задан —</option>
@@ -172,16 +181,18 @@
                                 </option>
                             }
                         </select>
-                    </div>
+                    </div> *@
 
                     <div class="bk-row-2">
                         <div class="bk-form-row">
                             <label>Дата начала</label>
-                            <input type="date" @bind="_date" @bind:after="RefreshAvailabilityAsync" />
+                            @* <input type="date" @bind="_date" @bind:after="RefreshAvailabilityAsync" /> *@
+                                <input type="date" @bind="_date" @bind:after="OnStartChanged" />
                         </div>
                         <div class="bk-form-row">
                             <label>Время начала</label>
-                            <select @bind="_time" @bind:after="RefreshAvailabilityAsync">
+                            @* <select @bind="_time" @bind:after="RefreshAvailabilityAsync"> *@
+                                    <select @bind="_time" @bind:after="OnStartChanged">
                                 @foreach (var t in TimeOptions(_time))
                                 {
                                     <option value="@t">@t</option>
@@ -360,6 +371,9 @@
     private int? _editingId;
     private int _prepayTypeId;
 
+    private const int AutoEndZoneTypeId = 1;
+    private static readonly TimeSpan AutoDuration = TimeSpan.FromHours(3);
+
     private string _title = "";
     private readonly HashSet<int> _roomIds = new();
     private int _waiterId;
@@ -383,6 +397,23 @@
         await RefreshAvailabilityAsync();
     }
 
+    private bool IsAutoEndType =>
+    ZoneTypes.FirstOrDefault(t => t.Name == _roomTypeKey)?.Id == AutoEndZoneTypeId;
+
+    private void ApplyAutoEnd()
+    {
+        if (!IsAutoEndType) return;
+        var end = StartDateTime + AutoDuration;
+        _endDate = end.Date;
+        _endTime = end.ToString("HH:mm");
+    }
+
+    private async Task OnStartChanged()
+    {
+        ApplyAutoEnd();
+        await RefreshAvailabilityAsync();
+    }
+
     private async Task OnRoomTypeChanged()
     {
         if (_editingId.HasValue)
@@ -393,6 +424,66 @@
                 _singleRoomId = rooms[0].Id;
                 await OnRoomChanged();
             }
+        }
+        else
+        {
+            ApplyAutoEnd();
+            await RefreshAvailabilityAsync();
+        }
+    }
+
+    private async Task CopySummaryAsync()
+    {
+        try
+        {
+            var fio = !string.IsNullOrWhiteSpace(_clientName) ? _clientName
+                    : (!string.IsNullOrWhiteSpace(_clientQuery) ? _clientQuery.Trim()
+                    : _title.Trim());
+
+            var phone = _clientInfo ?? "";
+            var guests = _guestsCount;
+
+            string timeStr;
+            if (EndDateTime > StartDateTime)
+                timeStr = EndDateTime.Date == StartDateTime.Date
+                    ? $"{StartDateTime:HH:mm}–{EndDateTime:HH:mm}"
+                    : $"{StartDateTime:dd.MM HH:mm}–{EndDateTime:dd.MM HH:mm}";
+            else
+                timeStr = _time;
+
+            var dateStr = _date.ToString("dd.MM.yyyy");
+
+            string prepaidStr;
+            if (_isPrepaid)
+            {
+                var typeName = PrepaymentTypes.FirstOrDefault(p => p.Id == _prepayTypeId)?.Name;
+                prepaidStr = _prepaidAmount.ToString("0.##")
+                           + (string.IsNullOrWhiteSpace(typeName) ? "" : $" ({typeName})");
+            }
+            else
+            {
+                prepaidStr = "нет";
+            }
+
+            var sb = new System.Text.StringBuilder();
+            sb.AppendLine($"ФИО: {fio}");
+            sb.AppendLine($"Телефон: {phone}");
+            sb.AppendLine($"Кол-во гостей: {guests}");
+            sb.AppendLine($"Время: {timeStr}");
+            sb.AppendLine($"Дата: {dateStr}");
+            sb.Append($"Предоплата: {prepaidStr}");
+
+            var text = sb.ToString();
+
+            var ok = await JS.InvokeAsync<bool>("bkClipboard.copy", text);
+            if (!ok)
+            {
+                _error = "Не удалось скопировать в буфер обмена.";
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = "Ошибка копирования: " + ex.Message;
         }
     }
 
@@ -430,6 +521,7 @@
 
     private int? _clientId;
     private string _clientName = "";
+    private string _clientPhone = "";
     private string? _clientInfo;
     private string _clientQuery = "";
     private List<ClientDto> _suggestions = new();
@@ -576,6 +668,7 @@
     public async Task OpenForCreateAsync(int resourceId, DateTime start)
     {
         InitCommon(new[] { resourceId }, start, start.AddHours(1));
+        ApplyAutoEnd();
         await ReloadTariffsAsync();
         await RefreshAvailabilityAsync();
         StateHasChanged();
@@ -607,7 +700,7 @@
         _labelValue = 0;
         _note = null;
         _celebrantName = null; _celebrantBirth = null; _isPrepaid = false; _prepaidAmount = 0;
-        _clientId = null; _clientName = ""; _clientInfo = null; _clientQuery = ""; _suggestions.Clear(); _showSuggest = false;
+        _clientId = null; _clientName = ""; _clientPhone = ""; _clientInfo = null; _clientQuery = ""; _suggestions.Clear(); _showSuggest = false;
         _newClientMode = false; _ncSurname = ""; _ncName = ""; _ncPhone = "";
         _selected.Clear();
         _tariffsByRoom = new();
@@ -731,6 +824,7 @@
         _clientQuery = e.Value?.ToString() ?? "";
         _clientId = null;
         _clientName = "";
+        _clientPhone = "";
         var q = _clientQuery.Trim();
         if (q.Length >= 2)
         {
@@ -748,8 +842,9 @@
     {
         _clientId = c.Id;
         _clientName = c.FullName;
+        _clientPhone = c.Phone ?? "";
         _clientQuery = c.FullName;
-        _clientInfo = c.Info;  
+        _clientInfo = c.Info;
         _title = c.FullName;
         _showSuggest = false;
         _newClientMode = false;

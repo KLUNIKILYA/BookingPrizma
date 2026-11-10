@@ -16,7 +16,7 @@ public static class SqlServerConnectionFactory
         var instance = configuration["SQL_INSTANCE"] ?? "SQLEXPRESS";
         var database = configuration["SQL_DATABASE"] ?? "PPS_Prizma_2026_07_01";
         var user = configuration["SQL_USER"] ?? "sa";
-        var password = configuration["SQL_PASSWORD"]
+        var password = configuration["SQL_PASSWORD"] 
             ?? throw new InvalidOperationException("SQL_PASSWORD не задан (env или appsettings).");
 
         var builder = new SqlConnectionStringBuilder
