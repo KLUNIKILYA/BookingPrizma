@@ -710,23 +710,13 @@
                     GuestsCount = dto.GuestsCount,  
                     Services = dto.Services.Select(s => new BookingServiceSelection { ServiceId = s.ServiceId, Quantity = s.Quantity, IsDone = s.IsDone, IsTicket = s.IsTicket }).ToList()
                 };
-               
+                await BeforeChangeAsync();
                 var res = await Api.UpdateAsync(dto.Id, req);
                 if (!res.Ok && res.Conflicts.Count > 0)
                 {
                     var c = res.Conflicts[0];
                     await JS.InvokeVoidAsync("alert",
                         $"Нельзя перенести: {c.ResourceName} занята ({(string.IsNullOrWhiteSpace(c.Title) ? "бронь" : c.Title)}, {c.TimeFrom:HH:mm}–{c.TimeTo:HH:mm}).");
-                }
-
-                if (res.Ok && res.Booking is not null)
-                {
-                    _undo.Push(new() { new Change(dto, res.Booking) });
-                    _redo.Clear();
-                }
-                else if (!res.Ok && res.Conflicts.Count == 0)
-                {
-                    await JS.InvokeVoidAsync("alert", res.Error ?? "Не удалось перенести бронь.");
                 }
                 await ReloadAsync();
             }
