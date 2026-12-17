@@ -14,7 +14,7 @@
         </select>
     </div>
 
-    @if (_singleZoneId > 0)
+  @*   @if (_singleZoneId > 0)
     {
         <button class="bk-btn bk-btn--ghost" @onclick="BackToType" title="Показать все зоны типа">
             ← @SingleZoneName · ко всем
@@ -23,9 +23,22 @@
     else
     {
         <span style="align-self:center; color:#8a93a6; font-size:12px;">Клик по названию зоны в шапке — открыть её отдельно</span>
-    }
+    } *@
 
     <button class="bk-btn" @onclick="NewBooking">+ Новая запись</button>
+
+    <button type="button" class="bk-hist" title="Отменить" @onclick="UndoAsync" disabled="@(_historyBusy || _undo.Count == 0)">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 14 4 9l5-5" />
+            <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
+        </svg>
+    </button>
+    <button type="button" class="bk-hist" title="Повторить" @onclick="RedoAsync" disabled="@(_historyBusy || _redo.Count == 0)">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m15 14 5-5-5-5" />
+            <path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13" />
+        </svg>
+    </button>
 
     <div class="bk-legend">
         @foreach (var l in _labels)
@@ -54,6 +67,7 @@
     </aside>
 
     <div id="bkSchedulerWrap" class="bk-scheduler-scroll @(_periodDays == 1 ? "bk-scheduler--grouped" : "")">
+        <style>@((MarkupString)ColumnCss)</style>
         <SfSchedule TValue="SchedulerEvent" @ref="_schedule" @key="_schedKey" Width="@ScheduleWidth" Height="100%"
                     @bind-SelectedDate="SelectedDate" @bind-CurrentView="_view"
                     StartHour="10:00" EndHour="23:00" TimeFormat="HH:mm" FirstDayOfWeek="1">
@@ -146,7 +160,7 @@
     </div>
 </div>
 
-<BookingEditor @ref="_editor" Resources="_allResources" Groups="_groups" Waiters="_waiters" Labels="_labels" PrepaymentTypes="_prepayTypes" ZoneTypes="_zoneTypes" OnChanged="ReloadAsync" />
+<BookingEditor @ref="_editor" Resources="_allResources" Groups="_groups" Waiters="_waiters" Labels="_labels" PrepaymentTypes="_prepayTypes" ZoneTypes="_zoneTypes" OnChanged="ReloadAsync" OnChanging="BeforeChangeAsync" />
 
 @code {
     private SfSchedule<SchedulerEvent>? _schedule;
@@ -178,14 +192,245 @@
         StateHasChanged();
     }
 
+    private const int LaneWidth = 200;         // ширина одной записи вместе с отступом
+    private const int MinColumnWidth = 260;    // минимум, если записи есть
+    private const int EmptyColumnWidth = 170;  // если записей нет
+    private const int TimeColumnWidth = 110;
+
+    private int[] ColumnWidths => _periodDays == 1
+        ? _visibleResources
+            .Select(r => WidthFor(Events.Where(e => e.ResourceId == r.Id && e.StartTime.Date == SelectedDate.Date)))
+            .ToArray()
+        : Enumerable.Range(0, _periodDays)
+            .Select(i => WidthFor(Events.Where(e => e.StartTime.Date == SelectedDate.Date.AddDays(i))))
+            .ToArray();
+
+    private static int WidthFor(IEnumerable<SchedulerEvent> events)
+    {
+        int current = 0, max = 0;
+        var points = events
+            .SelectMany(e => new[] { (Time: e.StartTime, Delta: 1), (Time: e.EndTime, Delta: -1) })
+            .OrderBy(p => p.Time).ThenBy(p => p.Delta);
+
+        foreach (var p in points)
+            max = Math.Max(max, current += p.Delta);
+
+        return max == 0 ? EmptyColumnWidth : Math.Max(MinColumnWidth, max * LaneWidth);
+    }
+
     private string ScheduleWidth
     {
         get
         {
-            var needed = _visibleResources.Count * 180 + 120;
+            var needed = ColumnWidths.Sum() + TimeColumnWidth;
             var min = _containerWidth > 0 ? _containerWidth : 900;
-            var w = Math.Max(needed, min);
-            return $"{w}px";
+            return $"{Math.Max(needed, min)}px";
+        }
+    }
+
+    private string ColumnCss => string.Concat(ColumnWidths.Select((w, i) =>
+    {
+        var n = i + 1;
+        return $"#bkSchedulerWrap .e-date-header-wrap table col:nth-child({n})," +
+               $"#bkSchedulerWrap .e-date-header-wrap table tr > :nth-child({n})," +
+               $"#bkSchedulerWrap .e-content-wrap table col:nth-child({n})," +
+               $"#bkSchedulerWrap .e-content-wrap table tr > td:nth-child({n})" +
+               $"{{width:{w}px !important;}}";
+    }));
+
+
+    private sealed record Change(BookingEventDto? Before, BookingEventDto? After);
+    private readonly Stack<List<Change>> _undo = new();
+    private readonly Stack<List<Change>> _redo = new();
+    private Dictionary<int, BookingEventDto>? _beforeChange;
+    private const int HistoryLimit = 30;
+    private bool _historyBusy;
+
+    private async Task<Dictionary<int, BookingEventDto>> SnapshotAsync() =>
+        (await Api.GetBookingsAsync(SelectedDate.AddDays(-365), SelectedDate.AddDays(365), null, null))
+            .ToDictionary(d => d.Id);
+
+    private async Task BeforeChangeAsync() => _beforeChange = await SnapshotAsync();
+
+    private static BookingUpsertRequest ToRequest(BookingEventDto d) => new()
+    {
+        ResourceId = d.ResourceId,
+        TimeFrom = d.TimeFrom,
+        TimeToOverride = d.TimeTo,
+        Title = d.Title,
+        ClientVisitorId = d.ClientVisitorId,
+        ClientInfo = d.ClientInfo,
+        WaiterVisitorId = d.WaiterVisitorId,
+        Label = d.Label,
+        Note = d.Note,
+        CelebrantName = d.CelebrantName,
+        CelebrantBirthDate = d.CelebrantBirthDate,
+        IsPrepaid = d.IsPrepaid,
+        PrepaidAmount = d.PrepaidAmount,
+        PrepaymentTypeId = d.PrepaymentTypeId,
+        GuestsCount = d.GuestsCount,
+        Services = d.Services.Select(s => new BookingServiceSelection { ServiceId = s.ServiceId, Quantity = s.Quantity, IsDone = s.IsDone, IsTicket = s.IsTicket }).ToList()
+    };
+
+    private static string StateKey(BookingEventDto d) =>
+        System.Text.Json.JsonSerializer.Serialize(ToRequest(d)) + d.IsCancelled;
+
+    private async Task RememberAsync()
+    {
+        if (_beforeChange is null) return; 
+        var before = _beforeChange;
+        _beforeChange = null;
+
+        var after = await SnapshotAsync();
+        var changes = before.Keys.Union(after.Keys)
+            .Select(id => new Change(before.GetValueOrDefault(id), after.GetValueOrDefault(id)))
+            .Where(c => c.Before is null || c.After is null || StateKey(c.Before) != StateKey(c.After))
+            .ToList();
+
+        if (changes.Count == 0) return;
+        _undo.Push(changes);
+        _redo.Clear();
+
+        if (_undo.Count > HistoryLimit)
+        {
+            var keep = _undo.Take(HistoryLimit).Reverse().ToList();
+            _undo.Clear();
+            foreach (var item in keep) _undo.Push(item);
+        }
+    }
+
+    private Task UndoAsync() => StepAsync(_undo, _redo, undo: true);
+    private Task RedoAsync() => StepAsync(_redo, _undo, undo: false);
+
+    private async Task StepAsync(Stack<List<Change>> source, Stack<List<Change>> target, bool undo)
+    {
+        if (_historyBusy || source.Count == 0) return;
+        _historyBusy = true;
+        try
+        {
+            var changes = source.Pop();
+            var now = await SnapshotAsync();
+            var steps = changes
+                .Select(c => undo ? (From: c.After, To: c.Before) : (From: c.Before, To: c.After))
+                .OrderBy(s => s.To is null ? 0 : s.From is not null ? 1 : 2)
+                .ToList();
+
+            // не затираем чужие изменения
+            if (steps.Any(s => s.From is not null &&
+                    (!now.TryGetValue(s.From.Id, out var cur) || StateKey(cur) != StateKey(s.From))))
+            {
+                await JS.InvokeVoidAsync("alert", "Эту бронь уже изменили, отменить действие нельзя.");
+                return;
+            }
+
+            foreach (var (from, to) in steps)
+            {
+                var error = await ApplyAsync(from, to, changes);
+                if (error is not null)
+                {
+                    await JS.InvokeVoidAsync("alert", error);
+                    return;
+                }
+            }
+            target.Push(changes);
+        }
+        finally
+        {
+            _historyBusy = false;
+            await LoadAsync(SelectedDate);
+        }
+    }
+
+    private async Task<string?> ApplyAsync(BookingEventDto? from, BookingEventDto? to, List<Change> current)
+    {
+        const string fail = "Не получилось: возможно, это время уже занято.";
+
+        if (to is null)
+            return await Api.DeleteAsync(from!.Id) ? null : "Не удалось удалить запись.";
+
+        if (from is null)
+        {
+            var created = await Api.CreateAsync(ToRequest(to));
+            if (!created.Ok) return created.Error ?? fail;
+
+            // восстановленная бронь получает новый Id, обновляем его в истории
+            var oldId = to.Id;
+            var newId = created.Booking!.Id;
+            foreach (var c in _undo.Concat(_redo).Append(current).SelectMany(x => x))
+            {
+                if (c.Before?.Id == oldId) c.Before.Id = newId;
+                if (c.After?.Id == oldId) c.After.Id = newId;
+            }
+
+            if (to.IsCancelled) await Api.CancelBookingAsync(newId);
+            return null;
+        }
+
+        if (from.IsCancelled && !to.IsCancelled)
+        {
+            var restored = await Api.RestoreBookingAsync(from.Id);
+            if (!restored.Ok) return restored.Error ?? fail;
+        }
+
+        var updated = await Api.UpdateAsync(from.Id, ToRequest(to));
+        if (!updated.Ok) return updated.Error ?? fail;
+
+        if (!from.IsCancelled && to.IsCancelled)
+        {
+            var cancelled = await Api.CancelBookingAsync(from.Id);
+            if (!cancelled.Ok) return cancelled.Error ?? fail;
+        }
+        return null;
+    }
+
+
+
+
+
+
+
+
+
+    private async Task CopyBookingSummaryAsync(int bookingId)
+    {
+        if (!_dtoById.TryGetValue(bookingId, out var dto))
+            return;
+
+        var timeStr = dto.TimeTo.Date == dto.TimeFrom.Date
+            ? $"{dto.TimeFrom:HH:mm}–{dto.TimeTo:HH:mm}"
+            : $"{dto.TimeFrom:dd.MM HH:mm}–{dto.TimeTo:dd.MM HH:mm}";
+
+        var prepayType = _prepayTypes
+            .FirstOrDefault(p => p.Id == dto.PrepaymentTypeId)?.Name;
+
+        var prepaidStr = dto.IsPrepaid
+            ? (dto.PrepaidAmount ?? 0).ToString("0.##")
+              + (string.IsNullOrWhiteSpace(prepayType)
+                  ? ""
+                  : $" ({prepayType})")
+            : "нет";
+
+        var sb = new System.Text.StringBuilder();
+
+        sb.AppendLine($"ФИО: {dto.ClientName ?? dto.Title}");
+        sb.AppendLine($"Телефон: {dto.ClientInfo ?? ""}");
+        sb.AppendLine($"Кол-во гостей: {dto.GuestsCount ?? ""}");
+        sb.AppendLine($"Время: {timeStr}");
+        sb.AppendLine($"Дата: {dto.TimeFrom:dd.MM.yyyy}");
+        sb.Append($"Предоплата: {prepaidStr}");
+
+        try
+        {
+            var ok = await JS.InvokeAsync<bool>(
+                "bkClipboard.copy",
+                sb.ToString());
+
+            if (!ok)
+                await JS.InvokeVoidAsync("alert", "Не удалось скопировать сводку.");
+        }
+        catch (Exception ex)
+        {
+            await JS.InvokeVoidAsync("alert", "Ошибка копирования: " + ex.Message);
         }
     }
 
@@ -197,7 +442,7 @@
 
     private int _periodDays = 1;
 
-    private string _schedKey => $"{_selectedTypeId}|{_singleZoneId}|{_periodDays}";
+    private string _schedKey => $"{_selectedTypeId}|{_singleZoneId}|{_periodDays}|{string.Join(',', ColumnWidths)}";
 
     private string SingleZoneName => _roomNames.TryGetValue(_singleZoneId, out var n) ? n : "зона";
 
@@ -263,10 +508,16 @@
         await LoadAsync(SelectedDate);
     }
 
+    private const int MonthsToLoad = 3;   // текущий месяц и два следующих
+
     private async Task LoadAsync(DateTime anchor)
     {
-        var from = anchor.Date.AddDays(-62);
-        var to = anchor.Date.AddDays(93);
+        var from = new DateTime(anchor.Year, anchor.Month, 1);
+        var to = from.AddMonths(MonthsToLoad);
+
+        // если выбранный период длиннее, захватываем его целиком
+        var periodEnd = anchor.Date.AddDays(_periodDays);
+        if (periodEnd > to) to = periodEnd;
 
         _allDtos = await Api.GetBookingsAsync(from, to, null, null);
         _dtoById = _allDtos.ToDictionary(d => d.Id);
@@ -282,6 +533,7 @@
     private async Task ReloadAsync()
     {
         await JS.InvokeVoidAsync("bkClearGridSelection");
+        await RememberAsync();
         await LoadAsync(SelectedDate);
     }
 
@@ -361,13 +613,16 @@
     {
         var ev = args.Data;
         var color = ev?.CategoryColor ?? "#E3E8EF";
+
         var style = ev?.IsCancelled == true
             ? $"background-color:#f1f2f6;border:1px dashed #9aa3b2;color:#8b93a3;text-decoration:line-through;opacity:.8;"
             : $"background-color:{color};border:1px solid rgba(0,0,0,.14);color:#1f2733;";
+
         args.Attributes = new Dictionary<string, object>
         {
             { "style", style },
-            { "title", ev is null ? "" : BuildTitle(ev) }
+            { "title", ev is null ? "" : BuildTitle(ev) },
+            { "data-booking-id", ev?.Id.ToString() ?? "" }
         };
     }
 
@@ -402,6 +657,12 @@
             {
                 await _editor!.OpenForEditAsync(dto);
             }
+            else if (data is not null && data.Id == 0 && _periodDays > 1 && _visibleResources.Count > 0)
+            {
+                var rooms = new List<int> { _visibleResources[0].Id };
+                await _editor!.OpenForCreateMultiAsync(rooms, data.StartTime, data.EndTime);
+                StateHasChanged();
+            }
         }
         else if (args.Type is PopupType.DeleteAlert)
         {
@@ -431,12 +692,14 @@
                     Note = dto.Note,
                     CelebrantName = dto.CelebrantName,
                     CelebrantBirthDate = dto.CelebrantBirthDate,
+                    ClientInfo = dto.ClientInfo,
                     IsPrepaid = dto.IsPrepaid,
                     PrepaidAmount = dto.PrepaidAmount,
                     PrepaymentTypeId = dto.PrepaymentTypeId,
                     GuestsCount = dto.GuestsCount,  
                     Services = dto.Services.Select(s => new BookingServiceSelection { ServiceId = s.ServiceId, Quantity = s.Quantity, IsDone = s.IsDone, IsTicket = s.IsTicket }).ToList()
                 };
+                await BeforeChangeAsync();
                 var res = await Api.UpdateAsync(dto.Id, req);
                 if (!res.Ok && res.Conflicts.Count > 0)
                 {
@@ -444,7 +707,7 @@
                     await JS.InvokeVoidAsync("alert",
                         $"Нельзя перенести: {c.ResourceName} занята ({(string.IsNullOrWhiteSpace(c.Title) ? "бронь" : c.Title)}, {c.TimeFrom:HH:mm}–{c.TimeTo:HH:mm}).");
                 }
-                await LoadAsync(SelectedDate);
+                await ReloadAsync();
             }
         }
     }
@@ -483,7 +746,6 @@
         public int[] GroupIndices { get; set; } = Array.Empty<int>();
     }
 
-    private bool? _lastGridSelEnabled;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -492,7 +754,7 @@
             _selfRef = DotNetObjectReference.Create(this);
             await JS.InvokeVoidAsync("bkSetupDateClick", _selfRef);
             await JS.InvokeVoidAsync("bkSetupResourceClick", _selfRef);
-
+            await JS.InvokeVoidAsync("bkSetupBookingContextMenu", _selfRef);
 
             await JS.InvokeVoidAsync("bkObserveResize", "#bkSchedulerWrap", _selfRef);
             var w = await JS.InvokeAsync<int>("bkGetElementWidth", "#bkSchedulerWrap");
@@ -503,12 +765,12 @@
             }
         }
 
-        var enable = _periodDays == 1;
-        if (_lastGridSelEnabled != enable)
-        {
-            _lastGridSelEnabled = enable;
-            await JS.InvokeVoidAsync("bkSetGridSelEnabled", enable);
-        }
+    }
+
+    [JSInvokable]
+    public async Task CopyBookingSummary(int bookingId)
+    {
+        await CopyBookingSummaryAsync(bookingId);
     }
 
 

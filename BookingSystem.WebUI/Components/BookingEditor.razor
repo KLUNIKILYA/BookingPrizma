@@ -122,7 +122,7 @@
                         </select>
                     </div>
 
-                    <div class="bk-form-row">
+                    @* <div class="bk-form-row">
                         <label>@(_editingId.HasValue ? "Комната" : "Комнаты выбранного типа")</label>
                         @if (_editingId.HasValue)
                         {
@@ -167,7 +167,7 @@
                                 </div>
                             }
                         }
-                    </div>
+                    </div> *@
 
                     @* <div class="bk-form-row">
                         <label>Официант</label>
@@ -237,7 +237,7 @@
                         <textarea @bind="_note" placeholder="Комментарии клиента по празднованию"></textarea>
                     </div>
 
-                    <p class="bk-section-title">Именинник</p>
+                    @* <p class="bk-section-title">Именинник</p>
                     <div class="bk-row-2">
                         <div class="bk-form-row">
                             <label>Имя именинника</label>
@@ -247,7 +247,7 @@
                             <label>Дата рождения</label>
                             <input type="date" @bind="_celebrantBirth" />
                         </div>
-                    </div>
+                    </div> *@
 
                     <div class="bk-form-row">
                         <label>Предоплата</label>
@@ -362,6 +362,7 @@
     [Parameter] public List<ZoneTypeDto> ZoneTypes { get; set; } = new();
 
     [Parameter] public EventCallback OnChanged { get; set; }
+    [Parameter] public EventCallback OnChanging { get; set; }
 
     private bool _visible;
     private bool _busy;
@@ -787,6 +788,7 @@
     {
         if (_editingId is not int id) return;
         _busy = true; _error = null;
+        await OnChanging.InvokeAsync();
         try
         {
             var res = await Api.CancelBookingAsync(id);
@@ -802,6 +804,7 @@
     {
         if (_editingId is not int id) return;
         _busy = true; _error = null;
+        await OnChanging.InvokeAsync();
         try
         {
             var res = await Api.RestoreBookingAsync(id);
@@ -891,6 +894,7 @@
         if (EndDateTime <= StartDateTime) { _error = "Окончание должно быть позже начала."; return; }
 
         _busy = true; _error = null;
+        await OnChanging.InvokeAsync();
         try
         {
             BookingUpsertRequest Build(int roomId) => new()
@@ -963,6 +967,7 @@
     {
         if (!_editingId.HasValue) return;
         _busy = true; _error = null;
+        await OnChanging.InvokeAsync();
         try
         {
             if (await Api.DeleteAsync(_editingId.Value))
