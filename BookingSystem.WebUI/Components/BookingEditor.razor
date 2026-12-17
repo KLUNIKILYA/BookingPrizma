@@ -473,6 +473,8 @@
             sb.AppendLine($"Время: {timeStr}");
             sb.AppendLine($"Дата: {dateStr}");
             sb.Append($"Предоплата: {prepaidStr}");
+            if (!string.IsNullOrWhiteSpace(_note))
+                sb.Append($"{Environment.NewLine}Примечание: {_note}");
 
             var text = sb.ToString();
 

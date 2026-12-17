@@ -125,6 +125,10 @@
                             {
                                 <div class="bk-tooltip__row">Гостей: @ev.GuestsCount</div>
                             }
+                            @if (!string.IsNullOrWhiteSpace(ev.Note))
+                            {
+                                <div class="bk-tooltip__row bk-tooltip__note">Примечание: @ev.Note</div>
+                            }
                             <span class="bk-tooltip__label" style="background:@ev.CategoryColor">@ev.LabelName</span>
                         </div>
                     }
@@ -144,6 +148,10 @@
                             @if (!string.IsNullOrWhiteSpace(item.GuestsCount))
                             {
                                 <div class="bk-ev__info">гостей: @item.GuestsCount</div>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(item.Note))
+                            {
+                                <div class="bk-ev__note">прим.: @item.Note</div>
                             }
                         </div>
                     }
@@ -418,6 +426,8 @@
         sb.AppendLine($"Время: {timeStr}");
         sb.AppendLine($"Дата: {dto.TimeFrom:dd.MM.yyyy}");
         sb.Append($"Предоплата: {prepaidStr}");
+        if (!string.IsNullOrWhiteSpace(dto.Note))
+            sb.Append($"{Environment.NewLine}Примечание: {dto.Note}");
 
         try
         {
@@ -637,6 +647,7 @@
         if (!string.IsNullOrWhiteSpace(ev.ServicesSummary)) lines.Add(ev.ServicesSummary);
         if (!string.IsNullOrWhiteSpace(ev.ClientInfo)) lines.Add($"Инфо: {ev.ClientInfo}");
         if (!string.IsNullOrWhiteSpace(ev.GuestsCount)) lines.Add($"Гостей: {ev.GuestsCount}");
+        if (!string.IsNullOrWhiteSpace(ev.Note)) lines.Add($"Примечание: {ev.Note}");
         if (ev.TotalPrice > 0) lines.Add($"Сумма: {ev.TotalPrice:0.##}");
         return string.Join("\n", lines);
     }
