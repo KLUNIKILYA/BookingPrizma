@@ -1,6 +1,3 @@
-window.__bkVersion = '2026-12-17';
-
-
 // Прячем trial-баннер Syncfusion. Он инжектится как fixed-div прямо в <body> (без id/класса,
 // z-index 999999999) и может переинжектиться после ре-рендера — поэтому вешаем MutationObserver.
 (function () {
@@ -25,7 +22,7 @@ window.__bkVersion = '2026-12-17';
     }
     if (document.body) start();
     else document.addEventListener('DOMContentLoaded', start);
-    window.bkHideTrialBanner = hideBanners; 
+    window.bkHideTrialBanner = hideBanners;
 })();
 
 window.bkGetElementWidth = function (selector) {
@@ -178,6 +175,7 @@ window.bkSetupBookingContextMenu = function (dotnetRef) {
 // ---------------------------------------------------------------------------
 (function () {
     var CELL = 'td.e-work-cells[data-date]';
+    var overEvent = false;
     var dragging = false, moved = false, dragBase = null, dragStart = null, startSelected = false, anchor = null;
 
     function enabled() { return window.__bkGridSelEnabled !== false; }
@@ -224,6 +222,7 @@ window.bkSetupBookingContextMenu = function (dotnetRef) {
     function openSelection() { var ref = window.__bkDateRef; if (ref) ref.invokeMethodAsync('OpenGridSelection'); }
 
     function onDown(e) {
+        overEvent = !!(e.target.closest && e.target.closest('.e-appointment'));
         if (e.button != null && e.button !== 0) return;
         var td = cellFrom(e); if (!td) return;
         stop(e);
@@ -268,7 +267,7 @@ window.bkSetupBookingContextMenu = function (dotnetRef) {
         }
     }
     function blockMouse(e) {
-        if (!enabled()) return;
+        if (!enabled() || overEvent) return;
         if (dragging || cellFrom(e)) stop(e);
     }
 
