@@ -712,6 +712,11 @@
                 };
                
                 var res = await Api.UpdateAsync(dto.Id, req);
+
+                await JS.InvokeVoidAsync("alert",
+    $"было {dto.TimeFrom:dd.MM HH:mm}, отпустили на {changed.StartTime:dd.MM HH:mm}, " +
+    $"сохранено {(res.Booking?.TimeFrom.ToString("dd.MM HH:mm") ?? "—")}, пояс сервера {TimeZoneInfo.Local.Id}");
+
                 if (!res.Ok && res.Conflicts.Count > 0)
                 {
                     var c = res.Conflicts[0];
