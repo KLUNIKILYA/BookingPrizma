@@ -694,8 +694,8 @@
                 var req = new BookingUpsertRequest
                 {
                     ResourceId = changed.ResourceId > 0 ? changed.ResourceId : dto.ResourceId,
-                    TimeFrom = changed.StartTime,
-                    TimeToOverride = changed.EndTime,
+                    TimeFrom = DateTime.SpecifyKind(changed.StartTime, DateTimeKind.Unspecified),
+                    TimeToOverride = DateTime.SpecifyKind(changed.EndTime, DateTimeKind.Unspecified),
                     Title = dto.Title,
                     ClientVisitorId = dto.ClientVisitorId,
                     WaiterVisitorId = dto.WaiterVisitorId,
