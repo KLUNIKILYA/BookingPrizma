@@ -14,7 +14,7 @@
         </select>
     </div>
 
-  @*   @if (_singleZoneId > 0)
+    @if (_singleZoneId > 0)
     {
         <button class="bk-btn bk-btn--ghost" @onclick="BackToType" title="Показать все зоны типа">
             ← @SingleZoneName · ко всем
@@ -23,7 +23,7 @@
     else
     {
         <span style="align-self:center; color:#8a93a6; font-size:12px;">Клик по названию зоны в шапке — открыть её отдельно</span>
-    } *@
+    }
 
     <button class="bk-btn" @onclick="NewBooking">+ Новая запись</button>
 

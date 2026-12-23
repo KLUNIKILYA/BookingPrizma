@@ -121,53 +121,55 @@
                             }
                         </select>
                     </div>
-
-                    @* <div class="bk-form-row">
-                        <label>@(_editingId.HasValue ? "Комната" : "Комнаты выбранного типа")</label>
-                        @if (_editingId.HasValue)
+                        @if (IsRoomType)
                         {
-                            <select @bind="_singleRoomId" @bind:after="OnRoomChanged">
-                                @foreach (var r in RoomsOfSelectedType)
+                            <div class="bk-form-row">
+                                <label>@(_editingId.HasValue ? "Комната" : "Комнаты выбранного типа")</label>
+                                @if (_editingId.HasValue)
                                 {
-                                    var busy = RoomBusy(r.Id);
-                                    <option value="@r.Id" disabled="@(busy is not null && r.Id != _singleRoomId)">
-                                        @r.DisplayName@(busy is not null ? $" — занята до {busy.TimeTo:HH:mm}" : "")
-                                    </option>
-                                }
-                            </select>
-                        }
-                        else
-                        {
-                            <div class="bk-room-multi">
-                                @foreach (var r in RoomsOfSelectedType)
-                                {
-                                    var busy = RoomBusy(r.Id);
-                                    <label class="bk-room-multi__item @(busy is not null ? "is-busy" : "")">
-                                        <input type="checkbox" disabled="@(busy is not null)" checked="@_roomIds.Contains(r.Id)"
-                                               @onchange="e => OnRoomToggle(r.Id, (bool)(e.Value ?? false))" />
-                                        <span>@r.DisplayName</span>
-                                        @if (busy is not null)
+                                    <select @bind="_singleRoomId" @bind:after="OnRoomChanged">
+                                        @foreach (var r in RoomsOfSelectedType)
                                         {
-                                            <span class="bk-busy-note">занята до @busy.TimeTo.ToString("HH:mm")@(string.IsNullOrWhiteSpace(busy.Title) ? "" : " · " + busy.Title)</span>
+                                            var busy = RoomBusy(r.Id);
+                                            <option value="@r.Id" disabled="@(busy is not null && r.Id != _singleRoomId)">
+                                                @r.DisplayName@(busy is not null ? $" — занята до {busy.TimeTo:HH:mm}" : "")
+                                            </option>
                                         }
-                                    </label>
+                                    </select>
+                                }
+                                else
+                                {
+                                    <div class="bk-room-multi">
+                                        @foreach (var r in RoomsOfSelectedType)
+                                        {
+                                            var busy = RoomBusy(r.Id);
+                                            <label class="bk-room-multi__item @(busy is not null ? "is-busy" : "")">
+                                                <input type="checkbox" disabled="@(busy is not null)" checked="@_roomIds.Contains(r.Id)"
+                                                       @onchange="e => OnRoomToggle(r.Id, (bool)(e.Value ?? false))" />
+                                                <span>@r.DisplayName</span>
+                                                @if (busy is not null)
+                                                {
+                                                    <span class="bk-busy-note">занята до @busy.TimeTo.ToString("HH:mm")@(string.IsNullOrWhiteSpace(busy.Title) ? "" : " · " + busy.Title)</span>
+                                                }
+                                            </label>
+                                        }
+                                    </div>
+                                    @if (_roomIds.Count > 0)
+                                    {
+                                        <div class="bk-room-chips">
+                                            @foreach (var r in Resources.Where(x => _roomIds.Contains(x.Id)).OrderBy(x => x.SortOrder).ThenBy(x => x.DisplayName))
+                                            {
+                                                var rid = r.Id;
+                                                <span class="bk-room-chip">
+                                                    @r.DisplayName
+                                                    <button type="button" @onclick="() => OnRoomToggle(rid, false)" title="Убрать">✕</button>
+                                                </span>
+                                            }
+                                        </div>
+                                    }
                                 }
                             </div>
-                            @if (_roomIds.Count > 0)
-                            {
-                                <div class="bk-room-chips">
-                                    @foreach (var r in Resources.Where(x => _roomIds.Contains(x.Id)).OrderBy(x => x.SortOrder).ThenBy(x => x.DisplayName))
-                                    {
-                                        var rid = r.Id;
-                                        <span class="bk-room-chip">
-                                            @r.DisplayName
-                                            <button type="button" @onclick="() => OnRoomToggle(rid, false)" title="Убрать">✕</button>
-                                        </span>
-                                    }
-                                </div>
-                            }
                         }
-                    </div> *@
 
                     @* <div class="bk-form-row">
                         <label>Официант</label>
@@ -373,6 +375,8 @@
     private int _prepayTypeId;
 
     private const int AutoEndZoneTypeId = 1;
+    private const int RoomZoneTypeId = 3;
+    private bool IsRoomType => ZoneTypes.FirstOrDefault(t => t.Name == _roomTypeKey)?.Id == RoomZoneTypeId;
     private static readonly TimeSpan AutoDuration = TimeSpan.FromHours(3);
 
     private string _title = "";
