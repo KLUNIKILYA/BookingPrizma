@@ -189,6 +189,8 @@
     private List<SchedulerEvent> Events { get; set; } = new();
     private Dictionary<int, BookingEventDto> _dtoById = new();
     private List<BookingEventDto> _allDtos = new();
+    private Dictionary<string, string> _dayColors = new();
+    private string _dayColorsSent = "";
 
     private int _containerWidth = 0;
 
@@ -531,6 +533,9 @@
 
         _allDtos = await Api.GetBookingsAsync(from, to, null, null);
         _dtoById = _allDtos.ToDictionary(d => d.Id);
+
+        try { _dayColors = await Api.GetDayColorsAsync(); } catch { /* страница работает и без цветов */ }
+
         RebuildEvents();
     }
 
@@ -777,6 +782,7 @@
             await JS.InvokeVoidAsync("bkSetupDateClick", _selfRef);
             await JS.InvokeVoidAsync("bkSetupResourceClick", _selfRef);
             await JS.InvokeVoidAsync("bkSetupBookingContextMenu", _selfRef);
+            await JS.InvokeVoidAsync("bkSetupDayColors", "#bkSchedulerWrap", _selfRef);
 
             await JS.InvokeVoidAsync("bkObserveResize", "#bkSchedulerWrap", _selfRef);
             var w = await JS.InvokeAsync<int>("bkGetElementWidth", "#bkSchedulerWrap");
@@ -785,6 +791,13 @@
                 _containerWidth = w;
                 StateHasChanged();
             }
+        }
+
+        var json = System.Text.Json.JsonSerializer.Serialize(_dayColors);
+        if (json != _dayColorsSent)
+        {
+            _dayColorsSent = json;
+            await JS.InvokeVoidAsync("bkSetDayColors", _dayColors);
         }
 
     }
@@ -806,6 +819,18 @@
         _miniCal?.SetSelection(date, date);
         await LoadAsync(date);
         StateHasChanged();
+    }
+
+    [JSInvokable]
+    public async Task SetDayColor(string day, string? color)
+    {
+        if (await Api.SetDayColorAsync(day, color))
+        {
+            if (string.IsNullOrEmpty(color)) _dayColors.Remove(day); else _dayColors[day] = color;
+            StateHasChanged();
+        }
+        else
+            await JS.InvokeVoidAsync("alert", "Не удалось сохранить цвет дня.");
     }
 
     public void Dispose() => _selfRef?.Dispose();

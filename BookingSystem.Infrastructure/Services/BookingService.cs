@@ -657,4 +657,28 @@ public class BookingService : IBookingService
             CanEdit = true
         };
     }
+
+    public async Task<Dictionary<string, string>> GetDayColorsAsync(CancellationToken ct = default)
+    {
+        var rows = await _db.DayColors.AsNoTracking().ToListAsync(ct);
+        return rows.ToDictionary(r => r.Day.ToString("yyyy-MM-dd"), r => r.Color);
+    }
+
+    public async Task SetDayColorAsync(DateTime day, string? color, CancellationToken ct = default)
+    {
+        var d = day.Date;
+        var row = await _db.DayColors.FirstOrDefaultAsync(x => x.Day == d, ct);
+
+        if (string.IsNullOrWhiteSpace(color))
+        {
+            if (row is not null) _db.DayColors.Remove(row);
+        }
+        else if (row is null)
+            _db.DayColors.Add(new BookingDayColor { Day = d, Color = color });
+        else
+            row.Color = color;
+
+        await _db.SaveChangesAsync(ct);
+    }
+
 }

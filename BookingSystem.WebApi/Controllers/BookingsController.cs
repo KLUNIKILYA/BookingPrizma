@@ -1,8 +1,10 @@
+using BookingSystem.Infrastructure.Services;
 using BookingSystem.Shared;
 using BookingSystem.Shared.Dtos;
-using BookingSystem.Infrastructure.Services;
 using BookingSystem.WebApi.Services;
 using Microsoft.AspNetCore.Mvc;
+using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace BookingSystem.WebApi.Controllers;
 
@@ -134,5 +136,23 @@ public class BookingsController : ControllerBase
     [HttpGet("prepayment-types")]
     public async Task<ActionResult<List<PrepaymentTypeDto>>> Get() =>
       await _bookings.GetPrepaymentTypesAsync();
+
+    [HttpGet("day-colors")]
+    public async Task<ActionResult<Dictionary<string, string>>> DayColors(CancellationToken ct)
+    => Ok(await _bookings.GetDayColorsAsync(ct));
+
+    [HttpPut("day-colors/{day}")]
+    public async Task<IActionResult> SetDayColor(string day, [FromBody] DayColorRequest req, CancellationToken ct)
+    {
+        if (!DateTime.TryParseExact(day, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d))
+            return BadRequest(new { error = "Неверная дата." });
+
+        var color = req.Color?.Trim();
+        if (!string.IsNullOrEmpty(color) && !Regex.IsMatch(color, "^#[0-9a-fA-F]{6}$"))
+            return BadRequest(new { error = "Неверный цвет." });
+
+        await _bookings.SetDayColorAsync(d, color, ct);
+        return NoContent();
+    }
 
 }

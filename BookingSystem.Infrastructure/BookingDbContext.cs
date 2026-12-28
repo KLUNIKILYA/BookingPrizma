@@ -24,6 +24,7 @@ public class BookingDbContext : DbContext
     public DbSet<TicketZone> TicketZones => Set<TicketZone>();
     public DbSet<TicketFolder> TicketFolders => Set<TicketFolder>();
     public DbSet<BookingPrepaymentType> PrepaymentTypes => Set<BookingPrepaymentType>();
+    public DbSet<BookingDayColor> DayColors => Set<BookingDayColor>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {

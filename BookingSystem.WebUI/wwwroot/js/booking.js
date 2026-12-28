@@ -166,6 +166,114 @@ window.bkSetupBookingContextMenu = function (dotnetRef) {
     );
 };
 
+// Цвет дня: правый клик по заголовку дня открывает палитру. Цвета хранятся на сервере.
+window.bkSetDayColors = function (map) {
+    window.__bkDayColors = map || {};
+    if (window.__bkDayApply) window.__bkDayApply();
+};
+
+window.bkSetupDayColors = function (selector, dotNetRef) {
+    var root = document.querySelector(selector);
+    if (!root || root._bkDayColors) return;
+    root._bkDayColors = true;
+
+    var COLORS = ['#ffc9c9', '#ffd8a8', '#fff3a3', '#c3f0ca', '#bfe6fb', '#d9ccff', '#ffcfe9'];
+    var popup = null;
+
+    function dayKey(ms) { return new Date(Number(ms)).toISOString().slice(0, 10); }
+
+    function apply() {
+        var m = window.__bkDayColors || {};
+        root.querySelectorAll('.e-work-cells[data-date], .e-header-cells[data-date], .e-all-day-cells[data-date]')
+            .forEach(function (el) {
+                var c = m[dayKey(el.getAttribute('data-date'))];
+                if (c) {
+                    el.classList.add('bk-day-colored');
+                    el.style.setProperty('--bk-day', c);
+                } else if (el.classList.contains('bk-day-colored')) {
+                    el.classList.remove('bk-day-colored');
+                    el.style.removeProperty('--bk-day');
+                }
+            });
+    }
+    window.__bkDayApply = apply;
+
+    function closePopup() { if (popup) { popup.remove(); popup = null; } }
+
+    function setColor(key, color) {
+        closePopup();
+        dotNetRef.invokeMethodAsync('SetDayColor', key, color);
+    }
+
+    function openPopup(x, y, key) {
+        closePopup();
+        popup = document.createElement('div');
+        popup.className = 'bk-daycolor';
+        popup.style.left = Math.max(8, Math.min(x, window.innerWidth - 250)) + 'px';
+        popup.style.top = Math.max(8, Math.min(y, window.innerHeight - 150)) + 'px';
+
+        var title = document.createElement('div');
+        title.className = 'bk-daycolor__title';
+        title.textContent = 'Цвет дня ' + key.split('-').reverse().join('.');
+        popup.appendChild(title);
+
+        var row = document.createElement('div');
+        row.className = 'bk-daycolor__row';
+        COLORS.forEach(function (c) {
+            var b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'bk-daycolor__sw';
+            b.style.background = c;
+            b.onclick = function () { setColor(key, c); };
+            row.appendChild(b);
+        });
+        var custom = document.createElement('input');
+        custom.type = 'color';
+        custom.className = 'bk-daycolor__custom';
+        custom.title = 'Свой цвет';
+        custom.onchange = function () { setColor(key, custom.value); };
+        row.appendChild(custom);
+        popup.appendChild(row);
+
+        var clear = document.createElement('button');
+        clear.type = 'button';
+        clear.className = 'bk-daycolor__clear';
+        clear.textContent = 'Убрать цвет';
+        clear.onclick = function () { setColor(key, null); };
+        popup.appendChild(clear);
+
+        document.body.appendChild(popup);
+    }
+
+    root.addEventListener('contextmenu', function (e) {
+        var cell = e.target.closest && e.target.closest('.e-header-cells');
+        if (!cell) return;
+        var ms = cell.getAttribute('data-date');
+        if (!ms) {
+            var inner = cell.querySelector('[data-date]');
+            if (inner) ms = inner.getAttribute('data-date');
+        }
+        if (!ms) return;
+        e.preventDefault();
+        e.stopPropagation();
+        openPopup(e.clientX, e.clientY, dayKey(ms));
+    }, true);
+
+    document.addEventListener('mousedown', function (e) {
+        if (popup && !popup.contains(e.target)) closePopup();
+    }, true);
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closePopup(); });
+
+    var pending = false;
+    new MutationObserver(function () {
+        if (pending) return;
+        pending = true;
+        requestAnimationFrame(function () { pending = false; apply(); });
+    }).observe(root, { childList: true, subtree: true });
+
+    apply();
+};
+
 
 // ---------------------------------------------------------------------------
 // Собственное выделение ячеек сетки: вниз по времени и влево/вправо по комнатам.

@@ -147,4 +147,13 @@ public class BookingApi
         return await _http.GetFromJsonAsync<List<BookingConflictDto>>(url) ?? new();
     }
 
+    public async Task<Dictionary<string, string>> GetDayColorsAsync() =>
+    await _http.GetFromJsonAsync<Dictionary<string, string>>("api/bookings/day-colors") ?? new();
+
+    public async Task<bool> SetDayColorAsync(string day, string? color)
+    {
+        var resp = await _http.PutAsJsonAsync($"api/bookings/day-colors/{day}", new { color });
+        return resp.IsSuccessStatusCode;
+    }
+
 }

@@ -477,3 +477,71 @@ html, body {
     white-space: pre-line;
     overflow-wrap: anywhere;
 }
+
+/* ручная заливка дня */
+.e-schedule td.bk-day-colored:not(.bk-cell-sel) {
+    background-color: var(--bk-day) !important;
+}
+
+.bk-daycolor {
+    position: fixed;
+    z-index: 1000000000;
+    width: 232px;
+    padding: 10px 12px;
+    background: #fff;
+    border: 1px solid var(--bk-border);
+    border-radius: 10px;
+    box-shadow: var(--bk-shadow);
+}
+
+.bk-daycolor__title {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: var(--bk-muted);
+    margin-bottom: 8px;
+}
+
+.bk-daycolor__row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    margin-bottom: 8px;
+}
+
+.bk-daycolor__sw {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    border: 1px solid rgba(0,0,0,.15);
+    cursor: pointer;
+    padding: 0;
+}
+
+    .bk-daycolor__sw:hover {
+        outline: 2px solid var(--bk-primary);
+    }
+
+.bk-daycolor__custom {
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: none;
+    background: none;
+    cursor: pointer;
+}
+
+.bk-daycolor__clear {
+    width: 100%;
+    height: 30px;
+    border: 1px solid var(--bk-border);
+    background: #fff;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 13px;
+    color: var(--bk-text);
+}
+
+    .bk-daycolor__clear:hover {
+        background: #f0f2f8;
+    }

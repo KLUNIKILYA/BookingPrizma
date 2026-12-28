@@ -26,4 +26,7 @@ public interface IBookingService
         DateTime from, DateTime to, int? excludeId, CancellationToken ct = default);
 
     Task<List<PrepaymentTypeDto>> GetPrepaymentTypesAsync();
+
+    Task<Dictionary<string, string>> GetDayColorsAsync(CancellationToken ct = default);
+    Task SetDayColorAsync(DateTime day, string? color, CancellationToken ct = default);
 }
